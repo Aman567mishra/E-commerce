@@ -33,3 +33,21 @@
   cursor: pointer;
   border-radius: 5px;
 }
+ 
+      /* Hide scrollbar globally for horizontal scroll */
+::-webkit-scrollbar {
+  height: 0px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+/* Firefox */
+* {
+  scrollbar-width: none;
+}

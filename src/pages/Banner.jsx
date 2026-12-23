@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { db } from "../firebaseConfig";
 import { collection, getDocs, query, where } from "firebase/firestore";
+import { Link } from "react-router-dom"; // 👈 Import Link for navigation
 import "./Banner.css";
 
 const Banner = () => {
@@ -46,11 +47,20 @@ const Banner = () => {
 
   return (
     <div className="banner-container">
+      {/* Banner Image */}
       <img
         src={banners[currentIndex]}
         alt="Banner"
         className={`banner-image ${fade ? "fade-in" : "fade-out"}`}
       />
+
+      {/* 👇 SHOP NOW BUTTON - Centered over banner 👇 */}
+      <Link to="/category/cakes">
+        <button className="banner-shop-btn">
+          Shop Now
+        </button>
+      </Link>
+      
     </div>
   );
 };

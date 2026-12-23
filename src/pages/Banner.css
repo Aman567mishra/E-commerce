@@ -1,22 +1,146 @@
+/* ====================================================
+   Banner – So Fresh Delights brand theme
+   ==================================================== */
+
+/* ---------- Container ---------- */
 .banner-container {
   width: 100%;
-  max-height: 450px;
   overflow: hidden;
+  border-top: 3px solid var(--color-burgundy);
+  border-bottom: 3px solid var(--color-rose-lt);
+  background-color: var(--color-cream);
+  position: relative;
 }
 
+/* Subtle brand vignette (above image, below button) */
+.banner-container::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(128, 26, 53, 0.04) 0%,
+    transparent 30%,
+    transparent 70%,
+    rgba(128, 26, 53, 0.06) 100%
+  );
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ---------- Image (drives the banner height) ---------- */
 .banner-image {
   width: 100%;
-  height: auto;
-  max-height: 450px;
-  object-fit: cover;
+  height: auto;                /* 👈 natural aspect ratio – full image, no crop */
+  max-height: 80vh;            /* cap so it never eats the whole screen */
+  object-fit: contain;         /* safety: if cap kicks in, still no crop */
+  object-position: center;
+  display: block;
+  opacity: 1;
   transition: opacity 0.6s ease-in-out;
-  opacity: 1;
 }
 
-.fade-out {
-  opacity: 0;
+.fade-out { opacity: 0; }
+.fade-in  { opacity: 1; }
+
+/* ---------- Dot indicators ---------- */
+.banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--color-rose-lt);
+  transition: background 0.3s, width 0.3s;
+  cursor: pointer;
+}
+.banner-dot.active {
+  background: var(--color-burgundy);
+  width: 20px;
 }
 
-.fade-in {
-  opacity: 1;
+/* ====================================================
+   Shop Now Button Overlay
+   ==================================================== */
+.banner-shop-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  background-color: #7a1a34;
+  color: #ffffff;
+  font-family: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease;
+  z-index: 10;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+
+  /* --- Mobile-first defaults --- */
+  font-size: 0.6rem;
+  padding: 8px 18px;
+}
+
+.banner-shop-btn:hover {
+  background-color: #5e1328;
+  transform: translate(-50%, -50%) scale(1.05);
+  box-shadow: 0 6px 15px rgba(0, 0, 0, 0.3);
+}
+
+/* ====================================================
+   Responsive breakpoints
+   ==================================================== */
+
+/* --- Phones (≤ 600px) --- */
+@media (max-width: 600px) {
+  .banner-image {
+    max-height: 55vh;          /* shorter cap on phones */
+  }
+  .banner-shop-btn {
+    font-size: 0.8rem;
+    padding: 10px 24px;
+  }
+}
+
+/* --- Tablets (601px – 1023px) --- */
+@media (min-width: 601px) and (max-width: 1023px) {
+  .banner-image {
+    max-height: 65vh;
+  }
+  .banner-shop-btn {
+    font-size: 0.7rem;
+    padding: 12px 30px;
+  }
+}
+
+/* --- Desktop (≥ 1024px) --- */
+@media (min-width: 1024px) {
+  .banner-image {
+    max-height: 80vh;
+  }
+  .banner-shop-btn {
+    font-size: 0.9rem;
+    padding: 14px 40px;
+  }
+}
+
+/* --- Ultra-wide (≥ 1440px) --- */
+@media (min-width: 1440px) {
+  .banner-image {
+    max-height: 820px;         /* absolute cap on huge monitors */
+  }
+  .banner-shop-btn {
+    font-size: 1rem;
+    padding: 16px 48px;
+  }
+}
+
+/* --- Landscape phones (short viewports) --- */
+@media (max-height: 500px) and (orientation: landscape) {
+  .banner-image {
+    max-height: 75vh;
+  }
 }
