@@ -15,25 +15,6 @@ body {
   box-shadow: 0 10px 25px -5px rgba(236, 72, 153, 0.1), 0 10px 10px -5px rgba(236, 72, 153, 0.04);
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f1f1f1;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(to bottom, #EC4899, #10B981);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(to bottom, #DB2777, #059669);
-}
-
 /* Smooth animations */
 @keyframes float {
   0%, 100% {
@@ -82,4 +63,23 @@ body {
     box-shadow: none !important;
     border: 1px solid #ddd !important;
   }
+}
+
+ 
+      /* Hide scrollbar globally for horizontal scroll */
+::-webkit-scrollbar {
+  height: 0px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+/* Firefox */
+* {
+  scrollbar-width: none;
 }

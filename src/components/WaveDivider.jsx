@@ -9,7 +9,9 @@ const WaveDivider = () => {
         overflow: "hidden",
         margin: 0,
         padding: 0,
-        backgroundColor: "#ffffffff", // Background to blend with theme
+        backgroundColor: "#fcf8f3", // Warm Cream (matches the bottom of the wave)
+        position: "relative",
+        zIndex: 10, 
       }}
     >
       <svg
@@ -25,19 +27,25 @@ const WaveDivider = () => {
         }}
       >
         <defs>
-  {/* Gradient based on #03140f - bottom to top */}
-  <linearGradient id="themeWaveGradient" x1="0%" y1="100%" x2="0%" y2="0%">
-    <stop offset="0%" stopColor="#03140f" />
-    <stop offset="50%" stopColor="#062a20" />
-    <stop offset="100%" stopColor="#094134" />
-  </linearGradient>
+          {/* 
+             REVERSED GRADIENT (BOTTOM TO TOP):
+             Starts at Burgundy at the top (0%)
+             Fades to Transparent Cream at the bottom (100%)
+          */}
+          <linearGradient id="themeWaveGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#6e223a" stopOpacity="1" />    {/* Solid Burgundy (Top) */}
+            <stop offset="40%" stopColor="#6e223a" stopOpacity="0.9" /> {/* Burgundy (Middle) */}
+            <stop offset="100%" stopColor="#fcf8f3" stopOpacity="0" />  {/* Transparent Cream (Bottom) */}
+          </linearGradient>
 
-  {/* Solid-like gradient for second wave - bottom to top */}
-  <linearGradient id="solidThemeWave" x1="0%" y1="100%" x2="0%" y2="0%">
-    <stop offset="0%" stopColor="#03140f" />
-    <stop offset="100%" stopColor="#062a20" />
-  </linearGradient>
-</defs>
+          {/* Second, deeper wave layer */}
+          <linearGradient id="solidThemeWave" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#50182a" stopOpacity="1" />    {/* Darker Burgundy (Top) */}
+            <stop offset="60%" stopColor="#50182a" stopOpacity="0.6" /> {/* Darker Burgundy (Middle) */}
+            <stop offset="100%" stopColor="#fcf8f3" stopOpacity="0" />  {/* Transparent Cream (Bottom) */}
+          </linearGradient>
+        </defs>
+
         {/* Main animated wave */}
         <path fill="url(#themeWaveGradient)">
           <animate

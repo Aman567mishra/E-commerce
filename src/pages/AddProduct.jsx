@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { db } from "../firebaseConfig";
 import { 
   collection, 
@@ -13,7 +14,7 @@ import {
 } from "firebase/firestore";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 
-// Custom Components
+// Custom Components (unchanged)
 const LoadingSpinner = ({ size = "md" }) => {
   const sizes = { sm: "w-4 h-4", md: "w-8 h-8", lg: "w-12 h-12" };
   return (
@@ -51,6 +52,7 @@ const ConfirmationModal = ({ isOpen, onClose, onConfirm, title, message }) => {
 };
 
 const ProductManager = () => {
+  const [searchParams] = useSearchParams();
   // --- States ---
   const [mode, setMode] = useState("add");
   const [form, setForm] = useState({
@@ -58,9 +60,12 @@ const ProductManager = () => {
     category: "",
     description: "",
     price: "",
+    oldPrice: "",           // original price for strikethrough
+    rating: "",             // product rating (0-5)
+    reviewCount: "",        // number of reviews
+    isBestSeller: false,    // boolean for Best Seller badge
+    unit: "",               // e.g., "1 kg", "500g", "12 pieces"
     stockStatus: "In Stock",
-    weight: "",
-    discount: "",
     tags: ""
   });
 
@@ -79,6 +84,9 @@ const ProductManager = () => {
   // Banner/Poster states
   const [banners, setBanners] = useState([]);
   const [posters, setPosters] = useState([]);
+  const [productMenus, setProductMenus] = useState([]);
+  const [aboutImages, setAboutImages] = useState([]);
+  const [findUsImages, setFindUsImages] = useState([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
 
   // Media form states
@@ -103,18 +111,23 @@ const ProductManager = () => {
   const [lastActivity, setLastActivity] = useState(Date.now());
 
   // Stats
+  const [productMenuForm, setProductMenuForm] = useState({ title: "", category: "Cakes" });
+
   const [stats, setStats] = useState({
     totalProducts: 0,
     outOfStock: 0,
     activeBanners: 0,
-    activePosters: 0
+    activePosters: 0,
+    activeProductMenus: 0,
+    activeAboutImages: 0,
+    activeFindUsImages: 0
   });
 
   const auth = getAuth();
   const CLOUDINARY_PRESET = "so_fresh";
   const CLOUDINARY_CLOUD = "dt9x94yeu";
 
-  // --- Activity Tracker (Auto Logout) ---
+  // --- Activity Tracker (unchanged) ---
   useEffect(() => {
     const handleActivity = () => setLastActivity(Date.now());
     
@@ -138,7 +151,16 @@ const ProductManager = () => {
     };
   }, [lastActivity, user, auth]);
 
-  // --- Validation Functions ---
+  // --- Helper: calculate discount percentage ---
+  const calculateDiscount = (oldPrice, price) => {
+    if (!oldPrice || !price) return null;
+    const old = parseFloat(oldPrice);
+    const curr = parseFloat(price);
+    if (old <= 0 || curr <= 0 || curr >= old) return null;
+    return Math.round(((old - curr) / old) * 100);
+  };
+
+  // --- Validation Functions (removed weight & discount) ---
   const validateForm = () => {
     const errors = {};
     
@@ -147,10 +169,9 @@ const ProductManager = () => {
     if (!form.description.trim()) errors.description = "Description is required";
     if (!form.price || parseFloat(form.price) <= 0) errors.price = "Valid price is required";
     if (!form.stockStatus) errors.stockStatus = "Stock status is required";
-    if (form.weight && parseFloat(form.weight) <= 0) errors.weight = "Weight must be positive";
-    if (form.discount && (parseFloat(form.discount) < 0 || parseFloat(form.discount) > 100)) {
-      errors.discount = "Discount must be between 0-100%";
-    }
+    if (form.oldPrice && parseFloat(form.oldPrice) <= 0) errors.oldPrice = "Old price must be positive";
+    if (form.rating && (parseFloat(form.rating) < 0 || parseFloat(form.rating) > 5)) errors.rating = "Rating must be between 0 and 5";
+    if (form.reviewCount && parseInt(form.reviewCount) < 0) errors.reviewCount = "Review count cannot be negative";
     
     if (mode === "add" && !imageFile) {
       errors.image = "Product image is required";
@@ -170,7 +191,7 @@ const ProductManager = () => {
     return null;
   };
 
-  // --- Handlers ---
+  // --- Handlers (removed weight/discount) ---
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -187,10 +208,10 @@ const ProductManager = () => {
   };
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
+    const { name, value, type, checked } = e.target;
+    const newValue = type === 'checkbox' ? checked : value;
+    setForm(prev => ({ ...prev, [name]: newValue }));
     
-    // Clear error when user starts typing
     if (formErrors[name]) {
       setFormErrors(prev => ({ ...prev, [name]: null }));
     }
@@ -210,9 +231,12 @@ const ProductManager = () => {
       category: "",
       description: "",
       price: "",
+      oldPrice: "",
+      rating: "",
+      reviewCount: "",
+      isBestSeller: false,
+      unit: "",
       stockStatus: "In Stock",
-      weight: "",
-      discount: "",
       tags: ""
     });
     setImageFile(null);
@@ -226,7 +250,7 @@ const ProductManager = () => {
     });
   }, []);
 
-  // --- Cloudinary Upload with Progress ---
+  // --- Cloudinary Upload (unchanged) ---
   const uploadToCloudinary = async () => {
     if (!imageFile) return null;
     
@@ -253,7 +277,7 @@ const ProductManager = () => {
     }
   };
 
-  // --- Firestore Operations ---
+  // --- Firestore Operations (removed weight, auto-calc discount) ---
   const fetchProducts = async () => {
     setLoadingProducts(true);
     try {
@@ -269,7 +293,6 @@ const ProductManager = () => {
       setProducts(productList);
       setFilteredProducts(productList);
       
-      // Update stats
       setStats(prev => ({
         ...prev,
         totalProducts: productList.length,
@@ -323,7 +346,64 @@ const ProductManager = () => {
     }
   };
 
-  // --- Auth Effect ---
+  const fetchProductMenus = async () => {
+    setLoadingMedia(true);
+    try {
+      const querySnapshot = await getDocs(collection(db, "productMenus"));
+      const items = querySnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      setProductMenus(items);
+      setStats(prev => ({
+        ...prev,
+        activeProductMenus: items.filter(item => item.active).length
+      }));
+    } catch (error) {
+      console.error("Fetch product menus error:", error);
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
+
+  const fetchAboutImages = async () => {
+    setLoadingMedia(true);
+    try {
+      const querySnapshot = await getDocs(collection(db, "aboutImages"));
+      const items = querySnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      setAboutImages(items);
+      setStats(prev => ({
+        ...prev,
+        activeAboutImages: items.filter(item => item.active).length
+      }));
+    } catch (error) {
+      console.error("Fetch About Us images error:", error);
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
+
+  const fetchFindUsImages = async () => {
+    setLoadingMedia(true);
+    try {
+      const querySnapshot = await getDocs(collection(db, "findUsImages"));
+      const items = querySnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      setFindUsImages(items);
+      setStats(prev => ({
+        ...prev,
+        activeFindUsImages: items.filter(item => item.active).length
+      }));
+    } catch (error) {
+      console.error("Fetch Find Us images error:", error);
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
+
+  // --- Auth Effect (unchanged) ---
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
@@ -334,10 +414,13 @@ const ProductManager = () => {
           
           if (userSnap.exists() && userSnap.data().role === "owner") {
             setIsOwner(true);
-            // Load initial data
             fetchProducts();
             fetchBanners();
             fetchPosters();
+            fetchProductMenus();
+            fetchFindUsImages();
+            fetchAboutImages();
+            fetchFindUsImages();
           } else {
             setIsOwner(false);
           }
@@ -355,7 +438,7 @@ const ProductManager = () => {
     return () => unsubscribe();
   }, [auth]);
 
-  // --- Search Filter ---
+  // --- Search Filter (unchanged) ---
   useEffect(() => {
     if (searchTerm.trim() === "") {
       setFilteredProducts(products);
@@ -369,7 +452,7 @@ const ProductManager = () => {
     }
   }, [searchTerm, products]);
 
-  // --- Product Operations ---
+  // --- Product Operations (auto‑discount) ---
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isOwner) return;
@@ -378,14 +461,19 @@ const ProductManager = () => {
     
     try {
       const imageUrl = await uploadToCloudinary();
+      const discount = calculateDiscount(form.oldPrice, form.price);
       
       await addDoc(collection(db, "products"), {
         ...form,
-        imageUrl,
         price: parseFloat(form.price),
-        weight: form.weight ? parseFloat(form.weight) : null,
-        discount: form.discount ? parseFloat(form.discount) : null,
+        oldPrice: form.oldPrice ? parseFloat(form.oldPrice) : null,
+        rating: form.rating ? parseFloat(form.rating) : null,
+        reviewCount: form.reviewCount ? parseInt(form.reviewCount) : null,
+        isBestSeller: form.isBestSeller,
+        unit: form.unit || null,
+        discount: discount,
         tags: form.tags ? form.tags.split(',').map(tag => tag.trim()) : [],
+        imageUrl,
         createdAt: new Date(),
         createdBy: user.uid,
         createdByEmail: user.email
@@ -412,14 +500,20 @@ const ProductManager = () => {
         imageUrl = await uploadToCloudinary();
       }
       
+      const discount = calculateDiscount(form.oldPrice, form.price);
+      
       const productRef = doc(db, "products", selectedProduct.id);
       await updateDoc(productRef, {
         ...form,
-        imageUrl,
         price: parseFloat(form.price),
-        weight: form.weight ? parseFloat(form.weight) : null,
-        discount: form.discount ? parseFloat(form.discount) : null,
+        oldPrice: form.oldPrice ? parseFloat(form.oldPrice) : null,
+        rating: form.rating ? parseFloat(form.rating) : null,
+        reviewCount: form.reviewCount ? parseInt(form.reviewCount) : null,
+        isBestSeller: form.isBestSeller,
+        unit: form.unit || null,
+        discount: discount,
         tags: form.tags ? form.tags.split(',').map(tag => tag.trim()) : [],
+        imageUrl,
         updatedAt: new Date(),
         updatedBy: user.uid
       });
@@ -455,15 +549,28 @@ const ProductManager = () => {
       category: product.category || "",
       description: product.description || "",
       price: product.price?.toString() || "",
+      oldPrice: product.oldPrice?.toString() || "",
+      rating: product.rating?.toString() || "",
+      reviewCount: product.reviewCount?.toString() || "",
+      isBestSeller: product.isBestSeller || false,
+      unit: product.unit || "",
       stockStatus: product.stockStatus || "In Stock",
-      weight: product.weight?.toString() || "",
-      discount: product.discount?.toString() || "",
       tags: product.tags?.join(', ') || ""
     });
     setImagePreview(product.imageUrl);
   };
 
-  // --- Media Operations ---
+  useEffect(() => {
+    const modeParam = searchParams.get("mode");
+    const productId = searchParams.get("productId");
+    if (modeParam !== "edit" || !productId) return;
+
+    setMode("edit");
+    const match = products.find((product) => product.id === productId);
+    if (match) selectProductForEdit(match);
+  }, [searchParams, products]);
+
+  // --- Media Operations (unchanged) ---
   const handleAddMedia = async (type) => {
     if (!isOwner || !imageFile) {
       alert(`Please select an image for the ${type}`);
@@ -541,6 +648,182 @@ const ProductManager = () => {
     }
   };
 
+  const handleAddProductMenu = async () => {
+    if (!isOwner || !imageFile) {
+      alert("Please select a product menu image");
+      return;
+    }
+
+    try {
+      const imageUrl = await uploadToCloudinary();
+      await addDoc(collection(db, "productMenus"), {
+        imageUrl,
+        title: productMenuForm.title.trim() || productMenuForm.category,
+        category: productMenuForm.category,
+        active: true,
+        createdAt: new Date(),
+        createdBy: user.uid,
+        createdByEmail: user.email
+      });
+      alert("✅ Product menu image added!");
+      setImageFile(null);
+      setImagePreview(null);
+      setProductMenuForm({ title: "", category: "Cakes" });
+      fetchProductMenus();
+    } catch (error) {
+      console.error("Add product menu error:", error);
+      alert("❌ Failed to add product menu.");
+    }
+  };
+
+  const toggleProductMenu = async (item) => {
+    try {
+      await updateDoc(doc(db, "productMenus", item.id), {
+        active: !item.active,
+        updatedAt: new Date(),
+        updatedBy: user.uid
+      });
+      fetchProductMenus();
+    } catch (error) {
+      console.error("Toggle product menu error:", error);
+      alert("❌ Failed to update product menu.");
+    }
+  };
+
+  const handleDeleteProductMenu = async (item) => {
+    try {
+      await deleteDoc(doc(db, "productMenus", item.id));
+      setConfirmModal({ isOpen: false });
+      fetchProductMenus();
+      alert("✅ Product menu deleted!");
+    } catch (error) {
+      console.error("Delete product menu error:", error);
+      alert("❌ Failed to delete product menu.");
+    }
+  };
+
+  const handleAddAboutImage = async () => {
+    if (!isOwner || !imageFile) {
+      alert("Please select an About Us image");
+      return;
+    }
+
+    try {
+      const imageUrl = await uploadToCloudinary();
+      const existing = await getDocs(collection(db, "aboutImages"));
+      await Promise.all(existing.docs.map((item) =>
+        updateDoc(doc(db, "aboutImages", item.id), { active: false })
+      ));
+      await addDoc(collection(db, "aboutImages"), {
+        imageUrl,
+        active: true,
+        createdAt: new Date(),
+        createdBy: user.uid,
+        createdByEmail: user.email
+      });
+      alert("✅ About Us image uploaded and activated!");
+      setImageFile(null);
+      setImagePreview(null);
+      fetchAboutImages();
+    } catch (error) {
+      console.error("Add About Us image error:", error);
+      alert("❌ Failed to add About Us image.");
+    }
+  };
+
+  const toggleAboutImage = async (item) => {
+    try {
+      if (!item.active) {
+        const existing = await getDocs(collection(db, "aboutImages"));
+        await Promise.all(existing.docs.map((image) =>
+          updateDoc(doc(db, "aboutImages", image.id), { active: false })
+        ));
+      }
+      await updateDoc(doc(db, "aboutImages", item.id), {
+        active: !item.active,
+        updatedAt: new Date(),
+        updatedBy: user.uid
+      });
+      fetchAboutImages();
+    } catch (error) {
+      console.error("Toggle About Us image error:", error);
+      alert("❌ Failed to update About Us image.");
+    }
+  };
+
+  const handleDeleteAboutImage = async (item) => {
+    try {
+      await deleteDoc(doc(db, "aboutImages", item.id));
+      setConfirmModal({ isOpen: false });
+      fetchAboutImages();
+      alert("✅ About Us image deleted!");
+    } catch (error) {
+      console.error("Delete About Us image error:", error);
+      alert("❌ Failed to delete About Us image.");
+    }
+  };
+
+  const handleAddFindUsImage = async () => {
+    if (!isOwner || !imageFile) {
+      alert("Please select a Find Us image");
+      return;
+    }
+
+    try {
+      const imageUrl = await uploadToCloudinary();
+      const existing = await getDocs(collection(db, "findUsImages"));
+      await Promise.all(existing.docs.map((item) =>
+        updateDoc(doc(db, "findUsImages", item.id), { active: false })
+      ));
+      await addDoc(collection(db, "findUsImages"), {
+        imageUrl,
+        active: true,
+        createdAt: new Date(),
+        createdBy: user.uid,
+        createdByEmail: user.email
+      });
+      alert("✅ Find Us image uploaded and activated!");
+      setImageFile(null);
+      setImagePreview(null);
+      fetchFindUsImages();
+    } catch (error) {
+      console.error("Add Find Us image error:", error);
+      alert("❌ Failed to add Find Us image.");
+    }
+  };
+
+  const toggleFindUsImage = async (item) => {
+    try {
+      if (!item.active) {
+        const existing = await getDocs(collection(db, "findUsImages"));
+        await Promise.all(existing.docs.map((image) =>
+          updateDoc(doc(db, "findUsImages", image.id), { active: false })
+        ));
+      }
+      await updateDoc(doc(db, "findUsImages", item.id), {
+        active: !item.active,
+        updatedAt: new Date(),
+        updatedBy: user.uid
+      });
+      fetchFindUsImages();
+    } catch (error) {
+      console.error("Toggle Find Us image error:", error);
+      alert("❌ Failed to update Find Us image.");
+    }
+  };
+
+  const handleDeleteFindUsImage = async (item) => {
+    try {
+      await deleteDoc(doc(db, "findUsImages", item.id));
+      setConfirmModal({ isOpen: false });
+      fetchFindUsImages();
+      alert("✅ Find Us image deleted!");
+    } catch (error) {
+      console.error("Delete Find Us image error:", error);
+      alert("❌ Failed to delete Find Us image.");
+    }
+  };
+
   const handleDeleteMedia = async (item, type) => {
     try {
       const collectionName = type === 'banner' ? 'banners' : 'posters';
@@ -556,7 +839,7 @@ const ProductManager = () => {
     }
   };
 
-  // --- Render Loading & Auth States ---
+  // --- Render Loading & Auth States (unchanged) ---
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -599,8 +882,8 @@ const ProductManager = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4 md:p-6">
-      {/* Header */}
       <div className="max-w-7xl mx-auto">
+        {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-800">Admin Dashboard</h1>
@@ -637,7 +920,10 @@ const ProductManager = () => {
             { id: "add", label: "➕ Add Product", color: "blue" },
             { id: "edit", label: "✏️ Manage Products", color: "green" },
             { id: "banner", label: "🖼️ Manage Banners", color: "purple" },
-            { id: "poster", label: "🥐 Manage Posters", color: "amber" }
+            { id: "poster", label: "🥐 Manage Posters", color: "amber" },
+            { id: "productMenu", label: "🧾 Product Menu Images", color: "pink" },
+            { id: "about", label: "💝 About Us Image", color: "rose" },
+            { id: "findUs", label: "📍 Find Us Image", color: "emerald" }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -655,7 +941,7 @@ const ProductManager = () => {
 
         {/* Main Content */}
         <div className="bg-white rounded-2xl shadow-xl p-6">
-          {/* ADD PRODUCT MODE */}
+          {/* ADD PRODUCT MODE (removed weight & discount fields) */}
           {mode === "add" && (
             <div className="max-w-2xl mx-auto">
               <h2 className="text-2xl font-bold mb-2 text-gray-800">Add New Product</h2>
@@ -720,7 +1006,7 @@ const ProductManager = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Price (₹) *
+                      Selling Price (₹) *
                     </label>
                     <input
                       name="price"
@@ -737,55 +1023,118 @@ const ProductManager = () => {
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Stock Status *
+                      Original Price (₹) - for strikethrough
                     </label>
-                    <select
-                      name="stockStatus"
-                      value={form.stockStatus}
+                    <input
+                      name="oldPrice"
+                      type="number"
+                      step="0.01"
+                      value={form.oldPrice}
                       onChange={handleChange}
-                      required
-                      className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.stockStatus ? 'border-red-500' : ''}`}
-                    >
-                      <option value="In Stock">In Stock</option>
-                      <option value="Low Stock">Low Stock</option>
-                      <option value="Out of Stock">Out of Stock</option>
-                      <option value="Pre-order">Pre-order</option>
-                    </select>
-                    {formErrors.stockStatus && <p className="text-red-500 text-sm mt-1">{formErrors.stockStatus}</p>}
+                      placeholder="e.g., 150"
+                      className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.oldPrice ? 'border-red-500' : ''}`}
+                    />
+                    {/* Discount preview (read‑only) */}
+<div className="mt-2 text-right">
+  <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-50 rounded-lg border border-gray-200">
+    <span className="text-sm text-gray-600">Discount:</span>
+    <span className="font-mono font-bold text-lg text-red-500">
+      {(() => {
+        const price = parseFloat(form.price);
+        const oldPrice = parseFloat(form.oldPrice);
+        if (!isNaN(price) && !isNaN(oldPrice) && oldPrice > 0 && price < oldPrice) {
+          const discount = Math.round(((oldPrice - price) / oldPrice) * 100);
+          return `${discount}% off`;
+        }
+        return "—";
+      })()}
+    </span>
+    <span className="text-xs text-gray-400">(auto‑calculated)</span>
+  </div>
+</div>
+                    {formErrors.oldPrice && <p className="text-red-500 text-sm mt-1">{formErrors.oldPrice}</p>}
                   </div>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Unit (e.g., 1 kg, 500g, 12 pieces)
+                  </label>
+                  <input
+                    name="unit"
+                    value={form.unit}
+                    onChange={handleChange}
+                    placeholder="e.g., 500g"
+                    className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Weight (grams)
+                      Rating (0 - 5)
                     </label>
                     <input
-                      name="weight"
+                      name="rating"
                       type="number"
-                      value={form.weight}
+                      step="0.1"
+                      min="0"
+                      max="5"
+                      value={form.rating}
                       onChange={handleChange}
-                      placeholder="e.g., 500"
-                      className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.weight ? 'border-red-500' : ''}`}
+                      placeholder="e.g., 4.5"
+                      className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.rating ? 'border-red-500' : ''}`}
                     />
-                    {formErrors.weight && <p className="text-red-500 text-sm mt-1">{formErrors.weight}</p>}
+                    {formErrors.rating && <p className="text-red-500 text-sm mt-1">{formErrors.rating}</p>}
                   </div>
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Discount (%)
+                      Review Count
                     </label>
                     <input
-                      name="discount"
+                      name="reviewCount"
                       type="number"
-                      step="0.1"
-                      value={form.discount}
+                      min="0"
+                      value={form.reviewCount}
                       onChange={handleChange}
-                      placeholder="0-100"
-                      className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.discount ? 'border-red-500' : ''}`}
+                      placeholder="e.g., 1240"
+                      className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.reviewCount ? 'border-red-500' : ''}`}
                     />
-                    {formErrors.discount && <p className="text-red-500 text-sm mt-1">{formErrors.discount}</p>}
+                    {formErrors.reviewCount && <p className="text-red-500 text-sm mt-1">{formErrors.reviewCount}</p>}
                   </div>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Stock Status *
+                  </label>
+                  <select
+                    name="stockStatus"
+                    value={form.stockStatus}
+                    onChange={handleChange}
+                    required
+                    className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.stockStatus ? 'border-red-500' : ''}`}
+                  >
+                    <option value="In Stock">In Stock</option>
+                    <option value="Low Stock">Low Stock</option>
+                    <option value="Out of Stock">Out of Stock</option>
+                    <option value="Pre-order">Pre-order</option>
+                  </select>
+                  {formErrors.stockStatus && <p className="text-red-500 text-sm mt-1">{formErrors.stockStatus}</p>}
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      name="isBestSeller"
+                      checked={form.isBestSeller}
+                      onChange={handleChange}
+                      className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+                    />
+                    <span className="ml-2 text-sm text-gray-700">Mark as Best Seller</span>
+                  </label>
                 </div>
                 
                 <div>
@@ -856,7 +1205,7 @@ const ProductManager = () => {
             </div>
           )}
 
-          {/* EDIT PRODUCT MODE */}
+          {/* EDIT PRODUCT MODE (removed weight & discount) */}
           {mode === "edit" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Product List */}
@@ -928,12 +1277,18 @@ const ProductManager = () => {
                               <p className="text-sm text-gray-600">{product.category}</p>
                               <div className="flex justify-between items-center mt-1">
                                 <span className="font-bold text-lg">₹{product.price}</span>
+                                {product.oldPrice && (
+                                  <span className="text-sm text-gray-400 line-through ml-2">₹{product.oldPrice}</span>
+                                )}
                                 {product.discount > 0 && (
-                                  <span className="text-sm text-red-600">
+                                  <span className="text-sm text-red-600 ml-2">
                                     {product.discount}% off
                                   </span>
                                 )}
                               </div>
+                              {product.isBestSeller && (
+                                <span className="inline-block mt-1 text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">⭐ Best Seller</span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -955,7 +1310,7 @@ const ProductManager = () => {
                 </div>
               </div>
               
-              {/* Edit Form */}
+              {/* Edit Form (removed weight & discount) */}
               <div>
                 <h2 className="text-xl font-bold mb-4 text-gray-800">
                   {selectedProduct ? "Edit Product" : "Select a Product"}
@@ -973,13 +1328,9 @@ const ProductManager = () => {
                           value={form.name}
                           onChange={handleChange}
                           required
-                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
-                            formErrors.name ? "border-red-500" : ""
-                          }`}
+                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.name ? "border-red-500" : ""}`}
                         />
-                        {formErrors.name && (
-                          <p className="text-red-500 text-sm mt-1">{formErrors.name}</p>
-                        )}
+                        {formErrors.name && <p className="text-red-500 text-sm mt-1">{formErrors.name}</p>}
                       </div>
                       
                       <div>
@@ -991,15 +1342,15 @@ const ProductManager = () => {
                           value={form.category}
                           onChange={handleChange}
                           required
-                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
-                            formErrors.category ? "border-red-500" : ""
-                          }`}
+                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.category ? "border-red-500" : ""}`}
                         >
                           <option value="">Select Category</option>
                           <option value="Cakes">Cakes</option>
                           <option value="Cookies">Cookies</option>
                           <option value="Pastries">Pastries</option>
                           <option value="Cupcakes">Cupcakes</option>
+                          <option value="Breads">Breads</option>
+                          <option value="Desserts">Desserts</option>
                         </select>
                       </div>
                     </div>
@@ -1014,16 +1365,14 @@ const ProductManager = () => {
                         onChange={handleChange}
                         rows="3"
                         required
-                        className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
-                          formErrors.description ? "border-red-500" : ""
-                        }`}
+                        className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.description ? "border-red-500" : ""}`}
                       />
                     </div>
                     
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Price (₹) *
+                          Selling Price (₹) *
                         </label>
                         <input
                           name="price"
@@ -1032,57 +1381,112 @@ const ProductManager = () => {
                           value={form.price}
                           onChange={handleChange}
                           required
-                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
-                            formErrors.price ? "border-red-500" : ""
-                          }`}
+                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.price ? "border-red-500" : ""}`}
                         />
                       </div>
                       
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Stock Status *
+                          Original Price (₹) - for strikethrough
                         </label>
-                        <select
-                          name="stockStatus"
-                          value={form.stockStatus}
+                        <input
+                          name="oldPrice"
+                          type="number"
+                          step="0.01"
+                          value={form.oldPrice}
                           onChange={handleChange}
-                          required
-                          className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-                        >
-                          <option value="In Stock">In Stock</option>
-                          <option value="Low Stock">Low Stock</option>
-                          <option value="Out of Stock">Out of Stock</option>
-                        </select>
+                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.oldPrice ? "border-red-500" : ""}`}
+                        />
                       </div>
+                    </div>
+                    
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Unit (e.g., 1 kg, 500g)
+                      </label>
+                      <input
+                        name="unit"
+                        value={form.unit}
+                        onChange={handleChange}
+                        placeholder="e.g., 500g"
+                        className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                      />
                     </div>
                     
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Weight (grams)
+                          Rating (0-5)
                         </label>
                         <input
-                          name="weight"
+                          name="rating"
                           type="number"
-                          value={form.weight}
+                          step="0.1"
+                          min="0"
+                          max="5"
+                          value={form.rating}
                           onChange={handleChange}
-                          className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.rating ? "border-red-500" : ""}`}
                         />
                       </div>
                       
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Discount (%)
+                          Review Count
                         </label>
                         <input
-                          name="discount"
+                          name="reviewCount"
                           type="number"
-                          step="0.1"
-                          value={form.discount}
+                          min="0"
+                          value={form.reviewCount}
                           onChange={handleChange}
-                          className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.reviewCount ? "border-red-500" : ""}`}
                         />
                       </div>
+                    </div>
+                    
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Stock Status *
+                      </label>
+                      <select
+                        name="stockStatus"
+                        value={form.stockStatus}
+                        onChange={handleChange}
+                        required
+                        className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                      >
+                        <option value="In Stock">In Stock</option>
+                        <option value="Low Stock">Low Stock</option>
+                        <option value="Out of Stock">Out of Stock</option>
+                        <option value="Pre-order">Pre-order</option>
+                      </select>
+                    </div>
+                    
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          name="isBestSeller"
+                          checked={form.isBestSeller}
+                          onChange={handleChange}
+                          className="w-5 h-5 text-green-600 rounded focus:ring-green-500"
+                        />
+                        <span className="ml-2 text-sm text-gray-700">Mark as Best Seller</span>
+                      </label>
+                    </div>
+                    
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Tags (comma separated)
+                      </label>
+                      <input
+                        name="tags"
+                        value={form.tags}
+                        onChange={handleChange}
+                        placeholder="e.g., chocolate, birthday, gluten-free"
+                        className="w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                      />
                     </div>
                     
                     <div>
@@ -1154,10 +1558,9 @@ const ProductManager = () => {
             </div>
           )}
 
-          {/* BANNER MODE */}
+          {/* BANNER MODE (unchanged) */}
           {mode === "banner" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {/* Add Banner */}
               <div>
                 <h2 className="text-xl font-bold mb-4 text-gray-800">Add New Banner</h2>
                 <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6">
@@ -1201,7 +1604,6 @@ const ProductManager = () => {
                       </div>
                     </div>
 
-                    {/* Display Position Selection */}
                     <div className="mb-6">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Display Position *
@@ -1240,7 +1642,6 @@ const ProductManager = () => {
                       </div>
                     </div>
 
-                    {/* Active Status */}
                     <div className="mb-6">
                       <label className="flex items-center cursor-pointer">
                         <div className="relative">
@@ -1274,7 +1675,6 @@ const ProductManager = () => {
                 </div>
               </div>
               
-              {/* Manage Banners */}
               <div>
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-xl font-bold text-gray-800">Manage Banners</h2>
@@ -1399,10 +1799,9 @@ const ProductManager = () => {
             </div>
           )}
 
-          {/* POSTER MODE */}
+          {/* POSTER MODE (unchanged) */}
           {mode === "poster" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {/* Add Poster */}
               <div>
                 <h2 className="text-xl font-bold mb-4 text-gray-800">Add Trendy Poster</h2>
                 <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl p-6">
@@ -1450,7 +1849,6 @@ const ProductManager = () => {
                       </div>
                     </div>
 
-                    {/* Display Position Selection */}
                     <div className="mb-6">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Display Position *
@@ -1489,7 +1887,6 @@ const ProductManager = () => {
                       </div>
                     </div>
 
-                    {/* Active Status */}
                     <div className="mb-6">
                       <label className="flex items-center cursor-pointer">
                         <div className="relative">
@@ -1523,7 +1920,6 @@ const ProductManager = () => {
                 </div>
               </div>
               
-              {/* Manage Posters */}
               <div>
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-xl font-bold text-gray-800">Manage Posters</h2>
@@ -1643,9 +2039,218 @@ const ProductManager = () => {
               </div>
             </div>
           )}
+
+          {/* PRODUCT MENU IMAGES MODE */}
+          {mode === "productMenu" && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div>
+                <h2 className="text-xl font-bold mb-2 text-gray-800">Product Menu Images</h2>
+                <p className="text-sm text-gray-600 mb-4">Upload menu posters such as Tea Time, Plum Cake, Jar Cake, Cookies, Muffins and Cupcakes.</p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Menu Title</label>
+                    <input
+                      value={productMenuForm.title}
+                      onChange={(event) => setProductMenuForm((previous) => ({ ...previous, title: event.target.value }))}
+                      placeholder="e.g., Tea Time Treats"
+                      className="w-full border px-4 py-3 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                    <select
+                      value={productMenuForm.category}
+                      onChange={(event) => setProductMenuForm((previous) => ({ ...previous, category: event.target.value }))}
+                      className="w-full border px-4 py-3 rounded-lg"
+                    >
+                      {["Cakes", "Cookies", "Cupcakes", "Muffins", "Jar Cakes", "Tea Time", "Plum Cake", "Pastries", "Desserts"].map((category) => (
+                        <option key={category} value={category}>{category}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} className="hidden" id="product-menu-upload" />
+                  <label htmlFor="product-menu-upload" className="cursor-pointer block">
+                    {imagePreview ? (
+                      <div>
+                        <img src={imagePreview} alt="Product menu preview" className="w-full max-h-96 object-contain rounded-lg mb-4" />
+                        <span className="text-pink-600">Change Menu Image</span>
+                      </div>
+                    ) : (
+                      <div className="py-8">
+                        <div className="text-4xl mb-2">🧾</div>
+                        <p className="text-gray-600">Click to upload product menu image</p>
+                        <p className="text-sm text-gray-500 mt-1">JPG, PNG, or WebP • Full menu poster works best</p>
+                      </div>
+                    )}
+                  </label>
+                </div>
+                <button type="button" onClick={handleAddProductMenu} disabled={uploading || !imageFile} className="w-full mt-5 bg-gradient-to-r from-pink-600 to-rose-600 text-white py-3 rounded-lg font-semibold disabled:opacity-60">
+                  {uploading ? "Uploading..." : "Add & Activate Menu Image"}
+                </button>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-xl font-bold text-gray-800">Manage Menu Images</h2>
+                  <span className="text-sm text-gray-600">Active: <span className="font-bold text-green-600">{stats.activeProductMenus}</span></span>
+                </div>
+                {loadingMedia ? (
+                  <div className="text-center py-12"><LoadingSpinner size="lg" /></div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-2">
+                    {productMenus.map((item) => (
+                      <div key={item.id} className="border rounded-xl overflow-hidden bg-white">
+                        <div className="relative p-3 bg-gray-50">
+                          <img src={item.imageUrl} alt={item.title || "Product menu"} className="w-full h-56 object-contain rounded-lg bg-white" />
+                          <span className={`absolute top-5 right-5 px-2 py-1 rounded-full text-xs font-bold ${item.active ? "bg-green-500 text-white" : "bg-gray-500 text-white"}`}>{item.active ? "ACTIVE" : "INACTIVE"}</span>
+                        </div>
+                        <div className="px-3 pt-2 text-sm font-semibold text-gray-800">{item.title}</div>
+                        <div className="px-3 pb-3 text-xs text-gray-500">{item.category}</div>
+                        <div className="p-3 pt-0 space-y-2">
+                          <button type="button" onClick={() => toggleProductMenu(item)} className={`w-full py-2 rounded-lg text-sm font-semibold ${item.active ? "bg-yellow-500 text-white" : "bg-green-500 text-white"}`}>{item.active ? "Deactivate" : "Activate"}</button>
+                          <button type="button" onClick={() => setConfirmModal({ isOpen: true, title: "Delete Product Menu", message: "Delete this menu image?", onConfirm: () => handleDeleteProductMenu(item), type: "delete" })} className="w-full bg-red-600 text-white py-2 rounded-lg text-sm font-semibold">Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {productMenus.length === 0 && (
+                      <div className="col-span-2 text-center py-12 border rounded-xl">
+                        <div className="text-5xl mb-4">🧾</div>
+                        <p className="text-gray-600">No product menu images uploaded yet</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ABOUT US IMAGE MODE */}
+          {mode === "about" && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div>
+                <h2 className="text-xl font-bold mb-2 text-gray-800">About Us Page Image</h2>
+                <p className="text-sm text-gray-600 mb-4">Upload the image shown in the left side of the About page story section.</p>
+                <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} className="hidden" id="about-page-image-upload" />
+                  <label htmlFor="about-page-image-upload" className="cursor-pointer block">
+                    {imagePreview ? (
+                      <div>
+                        <img src={imagePreview} alt="About Us preview" className="w-full max-h-96 object-contain rounded-lg mb-4" />
+                        <span className="text-pink-600">Change Image</span>
+                      </div>
+                    ) : (
+                      <div className="py-8">
+                        <div className="text-4xl mb-2">💝</div>
+                        <p className="text-gray-600">Click to upload About Us image</p>
+                        <p className="text-sm text-gray-500 mt-1">JPG, PNG, or WebP • 5MB maximum</p>
+                      </div>
+                    )}
+                  </label>
+                </div>
+                <button type="button" onClick={handleAddAboutImage} disabled={uploading || !imageFile} className="w-full mt-5 bg-gradient-to-r from-pink-600 to-rose-600 text-white py-3 rounded-lg font-semibold disabled:opacity-60">
+                  {uploading ? "Uploading..." : "Upload & Activate About Image"}
+                </button>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-xl font-bold text-gray-800">Manage About Images</h2>
+                  <span className="text-sm text-gray-600">Active: <span className="font-bold text-green-600">{stats.activeAboutImages}</span></span>
+                </div>
+                {loadingMedia ? (
+                  <div className="text-center py-12"><LoadingSpinner size="lg" /></div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-2">
+                    {aboutImages.map((item) => (
+                      <div key={item.id} className="border rounded-xl overflow-hidden bg-white">
+                        <div className="relative p-3 bg-gray-50">
+                          <img src={item.imageUrl} alt="About Us" className="w-full h-56 object-contain rounded-lg bg-white" />
+                          <span className={`absolute top-5 right-5 px-2 py-1 rounded-full text-xs font-bold ${item.active ? "bg-green-500 text-white" : "bg-gray-500 text-white"}`}>{item.active ? "ACTIVE" : "INACTIVE"}</span>
+                        </div>
+                        <div className="p-3 space-y-2">
+                          <button type="button" onClick={() => toggleAboutImage(item)} className={`w-full py-2 rounded-lg text-sm font-semibold ${item.active ? "bg-yellow-500 text-white" : "bg-green-500 text-white"}`}>{item.active ? "Deactivate" : "Activate"}</button>
+                          <button type="button" onClick={() => setConfirmModal({ isOpen: true, title: "Delete About Us Image", message: "Delete this About Us image?", onConfirm: () => handleDeleteAboutImage(item), type: "delete" })} className="w-full bg-red-600 text-white py-2 rounded-lg text-sm font-semibold">Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {aboutImages.length === 0 && (
+                      <div className="col-span-2 text-center py-12 border rounded-xl">
+                        <div className="text-5xl mb-4">💝</div>
+                        <p className="text-gray-600">No About Us images uploaded yet</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* FIND US IMAGE MODE */}
+          {mode === "findUs" && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div>
+                <h2 className="text-xl font-bold mb-2 text-gray-800">Find Us Page Image</h2>
+                <p className="text-sm text-gray-600 mb-4">Upload the circular bakery image shown beside the Find Us map and contact cards.</p>
+                <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileChange} className="hidden" id="find-us-image-upload" />
+                  <label htmlFor="find-us-image-upload" className="cursor-pointer block">
+                    {imagePreview ? (
+                      <div>
+                        <img src={imagePreview} alt="Find Us preview" className="w-56 h-56 mx-auto object-cover rounded-full mb-4" />
+                        <span className="text-emerald-600">Change Image</span>
+                      </div>
+                    ) : (
+                      <div className="py-8">
+                        <div className="text-4xl mb-2">📍</div>
+                        <p className="text-gray-600">Click to upload the Find Us image</p>
+                        <p className="text-sm text-gray-500 mt-1">JPG, PNG, or WebP • Square image works best</p>
+                      </div>
+                    )}
+                  </label>
+                </div>
+                <button type="button" onClick={handleAddFindUsImage} disabled={uploading || !imageFile} className="w-full mt-5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white py-3 rounded-lg font-semibold disabled:opacity-60">
+                  {uploading ? "Uploading..." : "Upload & Activate Find Us Image"}
+                </button>
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-xl font-bold text-gray-800">Manage Find Us Images</h2>
+                  <span className="text-sm text-gray-600">Active: <span className="font-bold text-green-600">{stats.activeFindUsImages}</span></span>
+                </div>
+                {loadingMedia ? (
+                  <div className="text-center py-12"><LoadingSpinner size="lg" /></div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-2">
+                    {findUsImages.map((item) => (
+                      <div key={item.id} className="border rounded-xl overflow-hidden bg-white">
+                        <div className="relative p-4 bg-gray-50">
+                          <img src={item.imageUrl} alt="Find Us" className="w-full h-56 object-cover rounded-lg" />
+                          <span className={`absolute top-6 right-6 px-2 py-1 rounded-full text-xs font-bold ${item.active ? "bg-green-500 text-white" : "bg-gray-500 text-white"}`}>{item.active ? "ACTIVE" : "INACTIVE"}</span>
+                        </div>
+                        <div className="p-3 space-y-2">
+                          <button type="button" onClick={() => toggleFindUsImage(item)} className={`w-full py-2 rounded-lg text-sm font-semibold ${item.active ? "bg-yellow-500 text-white" : "bg-green-500 text-white"}`}>{item.active ? "Deactivate" : "Activate"}</button>
+                          <button type="button" onClick={() => setConfirmModal({ isOpen: true, title: "Delete Find Us Image", message: "Delete this Find Us image?", onConfirm: () => handleDeleteFindUsImage(item), type: "delete" })} className="w-full bg-red-600 text-white py-2 rounded-lg text-sm font-semibold">Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {findUsImages.length === 0 && (
+                      <div className="col-span-2 text-center py-12 border rounded-xl">
+                        <div className="text-5xl mb-4">📍</div>
+                        <p className="text-gray-600">No Find Us images uploaded yet</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         
-        {/* Footer */}
         <div className="mt-8 text-center text-sm text-gray-500">
           <p>Admin Dashboard • So Fresh Bakery • {new Date().getFullYear()}</p>
           <p className="mt-1">
@@ -1654,7 +2259,6 @@ const ProductManager = () => {
         </div>
       </div>
 
-      {/* Confirmation Modal */}
       <ConfirmationModal
         isOpen={confirmModal.isOpen}
         onClose={() => setConfirmModal({ isOpen: false })}

@@ -5,3 +5,13 @@
 .stack-left {
   transform: translateX(-190px); /* Move the stack to the left */
 }
+
+/* Hide scrollbar but keep scrolling */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

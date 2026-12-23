@@ -2,6 +2,158 @@
 @tailwind components;
 @tailwind utilities;
 
-:root{
-        background: 'linear-gradient(135deg, #03140f 0%, #082a1d 100%)'
-      }
+/* ============================================
+   SO FRESH DELIGHTS – Brand CSS Variables
+   ============================================ */
+:root {
+  --color-burgundy:     #801A35;
+  --color-burgundy-dk:  #5e1227;
+  --color-espresso:     #1a0a0b;
+  --color-rose:         #D8708C;
+  --color-rose-lt:      #f2c4d0;
+  --color-cream:        #FAF3EC;
+  --color-cream-dk:     #f0e6d8;
+  --color-frosting:     #FFFFFF;
+  --color-frosting-off: #FFF8F5;
+
+  /* Typography */
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans:  'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ============================================
+   Global Base
+   ============================================ */
+html, body, #root {
+  background-color: var(--color-cream);
+  color: var(--color-espresso);
+  font-family: var(--font-sans);
+  min-height: 100%;
+}
+
+/* ============================================
+   Scrollbar – hide horizontal, subtle vertical
+   ============================================ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 0px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-rose-lt);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-rose);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rose-lt) transparent;
+}
+
+/* ============================================
+   Utility Classes
+   ============================================ */
+
+/* Buttons */
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold text-white transition-all duration-200 active:scale-95;
+  background-color: var(--color-burgundy);
+  box-shadow: 0 2px 8px rgba(128, 26, 53, 0.25);
+}
+.btn-primary:hover {
+  background-color: var(--color-burgundy-dk);
+  box-shadow: 0 4px 14px rgba(128, 26, 53, 0.35);
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-200 active:scale-95;
+  background-color: var(--color-frosting);
+  color: var(--color-burgundy);
+  border: 1.5px solid var(--color-burgundy);
+}
+.btn-secondary:hover {
+  background-color: var(--color-cream-dk);
+}
+
+/* Cards */
+.card-base {
+  background-color: var(--color-frosting);
+  border: 1px solid var(--color-cream-dk);
+  border-radius: 1rem;
+  box-shadow: 0 2px 12px rgba(128, 26, 53, 0.07);
+}
+.card-base:hover {
+  box-shadow: 0 6px 24px rgba(128, 26, 53, 0.13);
+}
+
+/* Section headings */
+.section-title {
+  font-family: var(--font-serif);
+  color: var(--color-burgundy);
+  @apply text-2xl md:text-3xl font-light tracking-tight;
+}
+.section-divider {
+  width: 3rem;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-burgundy), var(--color-rose));
+  border-radius: 9999px;
+  margin: 0.5rem auto 0;
+}
+
+/* Input fields */
+.input-brand {
+  @apply w-full px-4 py-2.5 rounded-xl text-sm transition-all duration-200 outline-none;
+  background-color: var(--color-frosting);
+  border: 1.5px solid var(--color-cream-dk);
+  color: var(--color-espresso);
+}
+.input-brand::placeholder {
+  color: #b08a8a;
+}
+.input-brand:focus {
+  border-color: var(--color-rose);
+  box-shadow: 0 0 0 3px rgba(216, 112, 140, 0.15);
+}
+
+/* Badge */
+.badge-burgundy {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  background-color: var(--color-burgundy);
+  color: #fff;
+}
+.badge-rose {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  background-color: var(--color-rose-lt);
+  color: var(--color-burgundy);
+}
+
+/* Hide horizontal scrollbar helper */
+.hide-scrollbar {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Fade-in animation */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in {
+  animation: fadeInUp 0.55s ease-out forwards;
+}
+
+/* Pulse slow */
+@keyframes pulseSlow {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.5; }
+}
+.animate-pulse-slow {
+  animation: pulseSlow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
