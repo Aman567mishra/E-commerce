@@ -124,8 +124,8 @@ const ProductManager = () => {
   });
 
   const auth = getAuth();
-  const CLOUDINARY_PRESET = "so_fresh";
-  const CLOUDINARY_CLOUD = "dt9x94yeu";
+  const CLOUDINARY_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+  const CLOUDINARY_CLOUD = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
 
   // --- Activity Tracker (unchanged) ---
   useEffect(() => {
