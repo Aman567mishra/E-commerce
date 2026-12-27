@@ -14,6 +14,19 @@ import {
 } from "firebase/firestore";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 
+const PRODUCT_CATEGORIES = [
+  "Cakes",
+  "Cookies",
+  "Pastries",
+  "Cupcakes",
+  "Breads",
+  "Desserts",
+  "Muffins",
+  "Jar Cakes",
+  "Plum Cake",
+  "Tea Time Treats",
+];
+
 // Custom Components (unchanged)
 const LoadingSpinner = ({ size = "md" }) => {
   const sizes = { sm: "w-4 h-4", md: "w-8 h-8", lg: "w-12 h-12" };
@@ -976,12 +989,9 @@ const ProductManager = () => {
                       className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${formErrors.category ? 'border-red-500' : ''}`}
                     >
                       <option value="">-- Select Category --</option>
-                      <option value="Cakes">Cakes</option>
-                      <option value="Cookies">Cookies</option>
-                      <option value="Pastries">Pastries</option>
-                      <option value="Cupcakes">Cupcakes</option>
-                      <option value="Breads">Breads</option>
-                      <option value="Desserts">Desserts</option>
+                      {PRODUCT_CATEGORIES.map((category) => (
+                        <option key={category} value={category}>{category}</option>
+                      ))}
                     </select>
                     {formErrors.category && <p className="text-red-500 text-sm mt-1">{formErrors.category}</p>}
                   </div>
@@ -1345,12 +1355,9 @@ const ProductManager = () => {
                           className={`w-full border px-4 py-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${formErrors.category ? "border-red-500" : ""}`}
                         >
                           <option value="">Select Category</option>
-                          <option value="Cakes">Cakes</option>
-                          <option value="Cookies">Cookies</option>
-                          <option value="Pastries">Pastries</option>
-                          <option value="Cupcakes">Cupcakes</option>
-                          <option value="Breads">Breads</option>
-                          <option value="Desserts">Desserts</option>
+                          {PRODUCT_CATEGORIES.map((category) => (
+                            <option key={category} value={category}>{category}</option>
+                          ))}
                         </select>
                       </div>
                     </div>
